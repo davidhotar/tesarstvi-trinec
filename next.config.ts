@@ -20,9 +20,6 @@ const nextConfig: NextConfig = {
     minimumCacheTTL: 31536000,
     localPatterns: [
       {
-        pathname: '/api/media/file/**',
-      },
-      {
         pathname: '/images/**',
       },
     ],

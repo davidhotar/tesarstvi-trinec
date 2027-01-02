@@ -1,9 +1,6 @@
-import {
-  GetObjectCommand,
-  HeadObjectCommand,
-  S3Client,
-  S3ServiceException,
-} from '@aws-sdk/client-s3'
+import { GetObjectCommand, HeadObjectCommand, S3ServiceException } from '@aws-sdk/client-s3'
+
+import { getS3Client } from '@/utilities/s3Client'
 
 /**
  * Serves uploaded media straight from S3/R2, without initialising Payload.
@@ -16,25 +13,11 @@ import {
 
 // Always revalidate: editors crop, replace and delete files under the same name, and
 // Payload reads the original back from this URL before it crops again, so a cached copy
-// could overwrite the edited photo. `next/image` caches what the pages show.
+// could overwrite the edited photo. The pages show resized copies
+// from `/api/media/image`, which are cached by version.
 const CACHE_CONTROL = 'public, max-age=0, must-revalidate'
 
 type Args = { params: Promise<{ filename: string }> }
-
-let client: S3Client | undefined
-
-const getClient = () =>
-  (client ??= new S3Client({
-    credentials: {
-      accessKeyId: process.env.S3_ACCESS_KEY_ID!,
-      secretAccessKey: process.env.S3_SECRET_ACCESS_KEY!,
-    },
-    endpoint: process.env.S3_ENDPOINT,
-    region: process.env.S3_REGION || 'auto',
-    forcePathStyle: true,
-    // The SDK's checksum stream throws an uncaught exception when a visitor leaves mid-download.
-    responseChecksumValidation: 'WHEN_REQUIRED',
-  }))
 
 export async function GET(req: Request, { params }: Args): Promise<Response> {
   const { filename } = await params
@@ -65,8 +48,8 @@ export async function GET(req: Request, { params }: Args): Promise<Response> {
     // Next.js also routes HEAD here. An unread body would hold its S3 connection open.
     const object =
       req.method === 'HEAD'
-        ? { ...(await getClient().send(new HeadObjectCommand(input), options)), Body: undefined }
-        : await getClient().send(new GetObjectCommand(input), options)
+        ? { ...(await getS3Client().send(new HeadObjectCommand(input), options)), Body: undefined }
+        : await getS3Client().send(new GetObjectCommand(input), options)
 
     const headers = new Headers({ 'Accept-Ranges': 'bytes', 'Cache-Control': CACHE_CONTROL })
     if (object.ContentType) headers.set('Content-Type', object.ContentType)
